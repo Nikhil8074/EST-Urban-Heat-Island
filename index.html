@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌡️ Delhi NCR Urban Heat Island Dashboard</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            background: linear-gradient(45deg, #ff6b35, #f7931e);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .header h1 {
+            font-size: 3em;
+            margin: 0;
+            font-weight: 800;
+        }
+        .header p {
+            font-size: 1.2em;
+            color: #666;
+            margin: 10px 0;
+        }
+        .grid-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        .chart-container {
+            background: #f8f9ff;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.08);
+            transition: transform 0.3s ease;
+        }
+        .chart-container:hover {
+            transform: translateY(-5px);
+        }
+        .chart-title {
+            font-size: 1.4em;
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: #2c3e50;
+            text-align: center;
+        }
+        .full-width {
+            grid-column: 1 / -1;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin: 30px 0;
+        }
+        .stat-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 25px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        .stat-value {
+            font-size: 2.5em;
+            font-weight: 800;
+            margin: 10px 0;
+        }
+        .stat-label {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+        .controls {
+            background: #e8f4f8;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        .control-button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            margin: 5px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: all 0.3s ease;
+        }
+        .control-button:hover {
+            background: #2980b9;
+            transform: scale(1.05);
+        }
+        .control-button.active {
+            background: #e74c3c;
+        }
+        #loadingScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 2em;
+            z-index: 1000;
+        }
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin-right: 20px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="loadingScreen">
+        <div class="spinner"></div>
+        Loading Delhi NCR Heat Island Analysis...
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>🌡️ Delhi NCR Urban Heat Island Dashboard</h1>
+            <p>Comprehensive Analysis of Land Surface Temperature Patterns</p>
+            <p><em>Urban vs Rural Temperature Dynamics | 2001-2024 | MODIS LST Data</em></p>
+        </div>
+
+        <div class="controls">
+            <h3>🎛️ Interactive Controls</h3>
+            <button class="control-button active" onclick="showAllCharts()">Show All</button>
+            <button class="control-button" onclick="showUrbanRural()">Urban vs Rural</button>
+            <button class="control-button" onclick="showSeasonalPatterns()">Seasonal Analysis</button>
+            <button class="control-button" onclick="showLandCoverAnalysis()">Land Cover Impact</button>
+            <button class="control-button" onclick="animateTemperatureEvolution()">🎬 Animate</button>
+        </div>
+
+        <div class="stats-grid" id="statsGrid">
+            <!-- Stats will be populated by JavaScript -->
+        </div>
+
+        <div class="grid-container">
+            <div class="chart-container">
+                <div class="chart-title">🌡️ Urban Heat Island Intensity</div>
+                <div id="uhiIntensityChart" style="height: 400px;"></div>
+            </div>
+
+            <div class="chart-container">
+                <div class="chart-title">🏙️ Temperature Distribution by Region</div>
+                <div id="temperatureDistribution" style="height: 400px;"></div>
+            </div>
+
+            <div class="chart-container full-width">
+                <div class="chart-title">📅 Seasonal Temperature Evolution (2001-2024)</div>
+                <div id="seasonalEvolution" style="height: 500px;"></div>
+            </div>
+
+            <div class="chart-container">
+                <div class="chart-title">🌍 Land Cover Temperature Matrix</div>
+                <div id="landCoverMatrix" style="height: 400px;"></div>
+            </div>
+
+            <div class="chart-container">
+                <div class="chart-title">🎯 NDVI vs Temperature Relationship</div>
+                <div id="ndviTemperatureScatter" style="height: 400px;"></div>
+            </div>
+
+            <div class="chart-container full-width">
+                <div class="chart-title">🗺️ Geospatial Temperature Hotspots</div>
+                <div id="spatialHeatmap" style="height: 500px;"></div>
+            </div>
+
+            <div class="chart-container">
+                <div class="chart-title">📊 Day-Night Temperature Differential</div>
+                <div id="dayNightDifferential" style="height: 400px;"></div>
+            </div>
+
+            <div class="chart-container">
+                <div class="chart-title">⏰ Hourly Heat Island Patterns</div>
+                <div id="hourlyPatterns" style="height: 400px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 🎨 Color Palettes for Delhi NCR Analysis
+        const colors = {
+            urban: '#e74c3c',     // Hot red for urban areas
+            rural: '#27ae60',     // Cool green for rural areas
+            water: '#3498db',     // Blue for water bodies
+            forest: '#2ecc71',    // Forest green
+            cropland: '#f39c12',  // Agricultural gold
+            gradient: ['#2c3e50', '#3498db', '#e74c3c', '#f39c12', '#27ae60']
+        };
+
+        // 🗂️ Sample data simulation (based on your CSV structure)
+        function generateSampleData() {
+            const regions = ['urban', 'rural'];
+            const landcovers = ['urban', 'cropland', 'forest', 'water'];
+            const seasons = ['winter', 'summer', 'monsoon', 'post_monsoon'];
+            const data = [];
+
+            for (let i = 0; i < 1000; i++) {
+                const region = regions[Math.floor(Math.random() * regions.length)];
+                const landcover = landcovers[Math.floor(Math.random() * landcovers.length)];
+                const season = seasons[Math.floor(Math.random() * seasons.length)];
+                
+                // Urban areas are generally warmer
+                const baseTemp = region === 'urban' ? 28 : 24;
+                const seasonalVar = season === 'summer' ? 8 : season === 'winter' ? -6 : 2;
+                
+                data.push({
+                    year: 2001 + Math.floor(Math.random() * 24),
+                    month: Math.floor(Math.random() * 12) + 1,
+                    region_type: region,
+                    landcover: landcover,
+                    season: season,
+                    LST_Day_C: baseTemp + seasonalVar + (Math.random() - 0.5) * 10,
+                    LST_Night_C: baseTemp + seasonalVar - 4 + (Math.random() - 0.5) * 8,
+                    NDVI: Math.random() * (region === 'urban' ? 0.4 : 0.8),
+                    elevation: 200 + Math.random() * 600,
+                    longitude: 76.5 + Math.random() * 1.5,
+                    latitude: 28.0 + Math.random() * 1.0,
+                    is_winter: season === 'winter' ? 1 : 0,
+                    is_summer: season === 'summer' ? 1 : 0,
+                    is_monsoon: season === 'monsoon' ? 1 : 0
+                });
+            }
+            return data;
+        }
+
+        const data = generateSampleData();
+
+        // 📈 Chart 1: Urban Heat Island Intensity
+        function createUHIIntensityChart() {
+            const urbanData = data.filter(d => d.region_type === 'urban');
+            const ruralData = data.filter(d => d.region_type === 'rural');
+            
+            const monthlyUHI = [];
+            for (let month = 1; month <= 12; month++) {
+                const urbanMonth = urbanData.filter(d => d.month === month);
+                const ruralMonth = ruralData.filter(d => d.month === month);
+                
+                const urbanAvg = d3.mean(urbanMonth, d => d.LST_Day_C);
+                const ruralAvg = d3.mean(ruralMonth, d => d.LST_Day_C);
+                
+                monthlyUHI.push({
+                    month: month,
+                    monthName: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                               'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][month-1],
+                    uhi_intensity: urbanAvg - ruralAvg,
+                    urban_temp: urbanAvg,
+                    rural_temp: ruralAvg
+                });
+            }
+
+            const trace1 = {
+                x: monthlyUHI.map(d => d.monthName),
+                y: monthlyUHI.map(d => d.uhi_intensity),
+                type: 'bar',
+                name: 'UHI Intensity (°C)',
+                marker: {
+                    color: monthlyUHI.map(d => d.uhi_intensity),
+                    colorscale: [[0, '#27ae60'], [0.5, '#f39c12'], [1, '#e74c3c']],
+                    showscale: true,
+                    colorbar: {title: 'UHI Intensity (°C)'}
+                },
+                text: monthlyUHI.map(d => `+${d.uhi_intensity.toFixed(1)}°C`),
+                textposition: 'outside'
+            };
+
+            const layout = {
+                title: {
+                    text: 'Monthly Urban Heat Island Intensity<br><sub>Temperature difference: Urban - Rural</sub>',
+                    font: {size: 16}
+                },
+                xaxis: {title: 'Month'},
+                yaxis: {title: 'Temperature Difference (°C)'},
+                showlegend: false,
+                margin: {t: 80}
+            };
+
+            Plotly.newPlot('uhiIntensityChart', [trace1], layout, {responsive: true});
+        }
+
+        // 📊 Chart 2: Temperature Distribution by Region
+        function createTemperatureDistribution() {
+            const urbanTemps = data.filter(d => d.region_type === 'urban').map(d => d.LST_Day_C);
+            const ruralTemps = data.filter(d => d.region_type === 'rural').map(d => d.LST_Day_C);
+
+            const trace1 = {
+                x: urbanTemps,
+                type: 'histogram',
+                name: '🏙️ Urban Areas',
+                opacity: 0.7,
+                marker: {color: colors.urban},
+                nbinsx: 30
+            };
+
+            const trace2 = {
+                x: ruralTemps,
+                type: 'histogram',
+                name: '🌾 Rural Areas',
+                opacity: 0.7,
+                marker: {color: colors.rural},
+                nbinsx: 30
+            };
+
+            const layout = {
+                title: 'Temperature Distribution: Urban vs Rural Delhi NCR',
+                xaxis: {title: 'Land Surface Temperature (°C)'},
+                yaxis: {title: 'Frequency'},
+                barmode: 'overlay',
+                legend: {x: 0.7, y: 0.9}
+            };
+
+            Plotly.newPlot('temperatureDistribution', [trace1, trace2], layout, {responsive: true});
+        }
+
+        // 📅 Chart 3: Seasonal Evolution
+        function createSeasonalEvolution() {
+            const yearlyData = d3.rollups(data, 
+                v => ({
+                    urban_temp: d3.mean(v.filter(d => d.region_type === 'urban'), d => d.LST_Day_C),
+                    rural_temp: d3.mean(v.filter(d => d.region_type === 'rural'), d => d.LST_Day_C),
+                    summer: d3.mean(v.filter(d => d.is_summer === 1), d => d.LST_Day_C),
+                    winter: d3.mean(v.filter(d => d.is_winter === 1), d => d.LST_Day_C),
+                    monsoon: d3.mean(v.filter(d => d.is_monsoon === 1), d => d.LST_Day_C)
+                }), 
+                d => d.year
+            ).sort((a, b) => a[0] - b[0]);
+
+            const years = yearlyData.map(d => d[0]);
+
+            const traces = [
+                {
+                    x: years,
+                    y: yearlyData.map(d => d[1].urban_temp),
+                    type: 'scatter',
+                    mode: 'lines+markers',
+                    name: '🏙️ Urban Average',
+                    line: {color: colors.urban, width: 3}
+                },
+                {
+                    x: years,
+                    y: yearlyData.map(d => d[1].rural_temp),
+                    type: 'scatter',
+                    mode: 'lines+markers',
+                    name: '🌾 Rural Average',
+                    line: {color: colors.rural, width: 3}
+                },
+                {
+                    x: years,
+                    y: yearlyData.map(d => d[1].summer),
+                    type: 'scatter',
+                    mode: 'lines',
+                    name: '☀️ Summer Peak',
+                    line: {color: '#f39c12', dash: 'dash'}
+                },
+                {
+                    x: years,
+                    y: yearlyData.map(d => d[1].winter),
+                    type: 'scatter',
+                    mode: 'lines',
+                    name: '❄️ Winter Low',
+                    line: {color: '#3498db', dash: 'dash'}
+                }
+            ];
+
+            const layout = {
+                title: '25-Year Temperature Evolution in Delhi NCR (2001-2024)',
+                xaxis: {title: 'Year'},
+                yaxis: {title: 'Temperature (°C)'},
+                hovermode: 'x unified',
+                legend: {x: 0.02, y: 0.98}
+            };
+
+            Plotly.newPlot('seasonalEvolution', traces, layout, {responsive: true});
+        }
+
+        // 🌍 Chart 4: Land Cover Temperature Matrix
+        function createLandCoverMatrix() {
+            const seasons = ['winter', 'summer', 'monsoon', 'post_monsoon'];
+            const landcovers = ['urban', 'cropland', 'forest', 'water'];
+            
+            const matrix = [];
+            const zValues = [];
+            
+            seasons.forEach(season => {
+                const row = [];
+                landcovers.forEach(landcover => {
+                    const filtered = data.filter(d => 
+                        (season === 'winter' && d.is_winter === 1) ||
+                        (season === 'summer' && d.is_summer === 1) ||
+                        (season === 'monsoon' && d.is_monsoon === 1) ||
+                        (season === 'post_monsoon' && !d.is_winter && !d.is_summer && !d.is_monsoon)
+                    ).filter(d => d.landcover === landcover);
+                    
+                    const avgTemp = d3.mean(filtered, d => d.LST_Day_C) || 0;
+                    row.push(avgTemp);
+                });
+                zValues.push(row);
+            });
+
+            const trace = {
+                z: zValues,
+                x: landcovers,
+                y: seasons,
+                type: 'heatmap',
+                colorscale: [[0, '#3498db'], [0.5, '#f39c12'], [1, '#e74c3c']],
+                colorbar: {title: 'Temperature (°C)'},
+                text: zValues.map(row => row.map(val => `${val.toFixed(1)}°C`)),
+                texttemplate: '%{text}',
+                textfont: {color: 'white', size: 12}
+            };
+
+            const layout = {
+                title: 'Temperature Patterns by Land Cover and Season',
+                xaxis: {title: 'Land Cover Type'},
+                yaxis: {title: 'Season'}
+            };
+
+            Plotly.newPlot('landCoverMatrix', [trace], layout, {responsive: true});
+        }
+
+        // 🎯 Chart 5: NDVI vs Temperature Scatter
+        function createNDVITemperatureScatter() {
+            const trace1 = {
+                x: data.filter(d => d.region_type === 'urban').map(d => d.NDVI),
+                y: data.filter(d => d.region_type === 'urban').map(d => d.LST_Day_C),
+                mode: 'markers',
+                name: '🏙️ Urban',
+                marker: {
+                    color: colors.urban,
+                    size: 8,
+                    opacity: 0.6
+                },
+                type: 'scatter'
+            };
+
+            const trace2 = {
+                x: data.filter(d => d.region_type === 'rural').map(d => d.NDVI),
+                y: data.filter(d => d.region_type === 'rural').map(d => d.LST_Day_C),
+                mode: 'markers',
+                name: '🌾 Rural',
+                marker: {
+                    color: colors.rural,
+                    size: 8,
+                    opacity: 0.6
+                },
+                type: 'scatter'
+            };
+
+            // Add trend lines
+            const urbanNDVI = data.filter(d => d.region_type === 'urban').map(d => d.NDVI);
+            const urbanTemp = data.filter(d => d.region_type === 'urban').map(d => d.LST_Day_C);
+            const urbanTrend = calculateTrendLine(urbanNDVI, urbanTemp);
+
+            const trace3 = {
+                x: [Math.min(...urbanNDVI), Math.max(...urbanNDVI)],
+                y: urbanTrend,
+                mode: 'lines',
+                name: 'Urban Trend',
+                line: {color: colors.urban, dash: 'dash', width: 3}
+            };
+
+            const layout = {
+                title: 'Vegetation Impact on Temperature<br><sub>Higher NDVI = More Vegetation = Lower Temperature</sub>',
+                xaxis: {title: 'NDVI (Vegetation Index)'},
+                yaxis: {title: 'Land Surface Temperature (°C)'},
+                showlegend: true
+            };
+
+            Plotly.newPlot('ndviTemperatureScatter', [trace1, trace2, trace3], layout, {responsive: true});
+        }
+
+        // 🗺️ Chart 6: Spatial Heatmap
+        function createSpatialHeatmap() {
+            const trace = {
+                lon: data.map(d => d.longitude),
+                lat: data.map(d => d.latitude),
+                z: data.map(d => d.LST_Day_C),
+                type: 'densitymapbox',
+                colorscale: [[0, '#3498db'], [0.5, '#f39c12'], [1, '#e74c3c']],
+                colorbar: {title: 'Temperature (°C)'},
+                radius: 10
+            };
+
+            const layout = {
+                mapbox: {
+                    style: 'open-street-map',
+                    center: {lat: 28.5, lon: 77.2},
+                    zoom: 8
+                },
+                title: 'Delhi NCR Temperature Hotspots',
+                height: 500
+            };
+
+            Plotly.newPlot('spatialHeatmap', [trace], layout, {responsive: true});
+        }
+
+        // 📊 Chart 7: Day-Night Temperature Differential
+        function createDayNightDifferential() {
+            const differentialData = data.map(d => ({
+                ...d,
+                differential: d.LST_Day_C - d.LST_Night_C
+            }));
+
+            const urbanDiff = differentialData.filter(d => d.region_type === 'urban').map(d => d.differential);
+            const ruralDiff = differentialData.filter(d => d.region_type === 'rural').map(d => d.differential);
+
+            const trace1 = {
+                y: urbanDiff,
+                type: 'box',
+                name: '🏙️ Urban',
+                marker: {color: colors.urban}
+            };
+
+            const trace2 = {
+                y: ruralDiff,
+                type: 'box',
+                name: '🌾 Rural',
+                marker: {color: colors.rural}
+            };
+
+            const layout = {
+                title: 'Day-Night Temperature Differential<br><sub>Urban areas retain more heat at night</sub>',
+                yaxis: {title: 'Temperature Difference (Day - Night) °C'},
+                showlegend: true
+            };
+
+            Plotly.newPlot('dayNightDifferential', [trace1, trace2], layout, {responsive: true});
+        }
+
+        // ⏰ Chart 8: Hourly Patterns (Simulated)
+        function createHourlyPatterns() {
+            const hours = Array.from({length: 24}, (_, i) => i);
+            const urbanPattern = hours.map(h => {
+                // Simulate urban temperature pattern
+                const base = 25;
+                const amplitude = 8;
+                const peak = 14; // 2 PM
+                return base + amplitude * Math.sin((h - 6) * Math.PI / 12) + 2; // +2°C urban effect
+            });
+
+            const ruralPattern = hours.map(h => {
+                // Simulate rural temperature pattern
+                const base = 23;
+                const amplitude = 10;
+                return base + amplitude * Math.sin((h - 6) * Math.PI / 12);
+            });
+
+            const trace1 = {
+                x: hours,
+                y: urbanPattern,
+                type: 'scatter',
+                mode: 'lines+markers',
+                name: '🏙️ Urban Diurnal',
+                line: {color: colors.urban, width: 4},
+                fill: 'tonexty'
+            };
+
+            const trace2 = {
+                x: hours,
+                y: ruralPattern,
+                type: 'scatter',
+                mode: 'lines+markers',
+                name: '🌾 Rural Diurnal',
+                line: {color: colors.rural, width: 4}
+            };
+
+            const layout = {
+                title: 'Diurnal Temperature Patterns<br><sub>24-hour temperature cycle comparison</sub>',
+                xaxis: {title: 'Hour of Day', tickmode: 'linear', dtick: 2},
+                yaxis: {title: 'Temperature (°C)'},
+                showlegend: true
+            };
+
+            Plotly.newPlot('hourlyPatterns', [trace1, trace2], layout, {responsive: true});
+        }
+
+        // 📈 Statistics Dashboard
+        function createStatsDashboard() {
+            const urbanData = data.filter(d => d.region_type === 'urban');
+            const ruralData = data.filter(d => d.region_type === 'rural');
+
+            const stats = {
+                totalRecords: data.length,
+                urbanAvgTemp: d3.mean(urbanData, d => d.LST_Day_C),
+                ruralAvgTemp: d3.mean(ruralData, d => d.LST_Day_C),
+                maxUHI: d3.max(data.map(d => d.LST_Day_C)) - d3.min(data.map(d => d.LST_Day_C)),
+                avgNDVI: d3.mean(data, d => d.NDVI),
+                timeSpan: '2001-2024'
+            };
+
+            const uhi = stats.urbanAvgTemp - stats.ruralAvgTemp;
+
+            const statsHTML = `
+                <div class="stat-card">
+                    <div class="stat-value">${stats.totalRecords.toLocaleString()}</div>
+                    <div class="stat-label">📊 Total Data Points</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">+${uhi.toFixed(1)}°C</div>
+                    <div class="stat-label">🌡️ Average UHI Intensity</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${stats.urbanAvgTemp.toFixed(1)}°C</div>
+                    <div class="stat-label">🏙️ Urban Average</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${stats.ruralAvgTemp.toFixed(1)}°C</div>
+                    <div class="stat-label">🌾 Rural Average</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${(stats.avgNDVI * 100).toFixed(0)}%</div>
+                    <div class="stat-label">🌱 Avg Vegetation Cover</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">${stats.timeSpan}</div>
+                    <div class="stat-label">📅 Study Period</div>
+                </div>
+            `;
+
+            document.getElementById('statsGrid').innerHTML = statsHTML;
+        }
+
+        // 🔧 Utility Functions
+        function calculateTrendLine(x, y) {
+            const n = x.length;
+            const sumX = d3.sum(x);
+            const sumY = d3.sum(y);
+            const sumXY = d3.sum(x.map((xi, i) => xi * y[i]));
+            const sumXX = d3.sum(x.map(xi => xi * xi));
+            
+            const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+            const intercept = (sumY - slope * sumX) / n;
+            
+            const minX = Math.min(...x);
+            const maxX = Math.max(...x);
+            
+            return [intercept + slope * minX, intercept + slope * maxX];
+        }
+
+        // 🎛️ Control Functions
+        function showAllCharts() {
+            document.querySelectorAll('.chart-container').forEach(el => el.style.display = 'block');
+            updateActiveButton(0);
+        }
+
+        function showUrbanRural() {
+            hideAllCharts();
+            document.getElementById('uhiIntensityChart').parentElement.style.display = 'block';
+            document.getElementById('temperatureDistribution').parentElement.style.display = 'block';
+            updateActiveButton(1);
+        }
+
+        function showSeasonalPatterns() {
+            hideAllCharts();
+            document.getElementById('seasonalEvolution').parentElement.style.display = 'block';
+            document.getElementById('landCoverMatrix').parentElement.style.display = 'block';
+            updateActiveButton(2);
+        }
+
+        function showLandCoverAnalysis() {
+            hideAllCharts();
+            document.getElementById('ndviTemperatureScatter').parentElement.style.display = 'block';
+            document.getElementById('dayNightDifferential').parentElement.style.display = 'block';
+            updateActiveButton(3);
+        }
+
+        function hideAllCharts() {
+            document.querySelectorAll('.chart-container').forEach(el => el.style.display = 'none');
+        }
+
+        function updateActiveButton(index) {
+            document.querySelectorAll('.control-button').forEach((btn, i) => {
+                btn.classList.toggle('active', i === index);
+            });
+        }
+
+        function animateTemperatureEvolution() {
+            // Animate the seasonal evolution chart
+            const frames = [];
+            const years = Array.from({length: 24}, (_, i) => 2001 + i);
+            
+            years.forEach(year => {
+                const yearData = data.filter(d => d.year <= year);
+                const urban = d3.mean(yearData.filter(d => d.region_type === 'urban'), d => d.LST_Day_C);
+                const rural = d3.mean(yearData.filter(d => d.region_type === 'rural'), d => d.LST_Day_C);
+                
+                frames.push({
+                    data: [{
+                        x: [year],
+                        y: [urban]
+                    }, {
+                        x: [year],
+                        y: [rural]
+                    }],
+                    name: year.toString()
+                });
+            });
+
+            Plotly.animate('seasonalEvolution', frames, {
+                transition: {duration: 200},
+                frame: {duration: 300}
+            });
+
+            updateActiveButton(4);
+        }
+
+        // 🚀 Initialize Dashboard
+        function initializeDashboard() {
+            setTimeout(() => {
+                document.getElementById('loadingScreen').style.display = 'none';
+                
+                createStatsDashboard();
+                createUHIIntensityChart();
+                createTemperatureDistribution();
+                createSeasonalEvolution();
+                createLandCoverMatrix();
+                createNDVITemperatureScatter();
+                createSpatialHeatmap();
+                createDayNightDifferential();
+                createHourlyPatterns();
+                
+                console.log('🎉 Delhi NCR UHI Dashboard loaded successfully!');
+            }, 2000);
+        }
+
+        // 🎬 Start the show!
+        window.addEventListener('load', initializeDashboard);
+    </script>
+</body>
+</html>
